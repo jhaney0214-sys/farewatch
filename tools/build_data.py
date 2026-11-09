@@ -564,7 +564,7 @@ ALIASES = {
     "fernandina beach": "amelia island", "the berkshires": "berkshires",
     "nyc": "new york", "new york city": "new york", "newark": "new york",
     "washington dc": "washington", "washington d.c.": "washington",
-    "la": "los angeles", "sf": "san francisco", "bay area": "san francisco",
+    "sf": "san francisco", "bay area": "san francisco",
     "vegas": "las vegas",
     "st louis": "st. louis", "saint louis": "st. louis",
     "ft lauderdale": "fort lauderdale", "fll": "fort lauderdale",
@@ -670,6 +670,12 @@ ALIASES = {
     "sardinia": "naples",
     "ha long": "hanoi", "halong": "hanoi", "ha long bay": "hanoi",
     "cotswolds": "london",
+    # Adjectives Travelzoo writes for the place itself (2026-11-08).
+    "tahitian": "papeete", "french polynesian": "papeete", "south pacific": "papeete",
+    "costa rican": "san jose",
+    # Found before only through "Holland America" read as Holland.
+    "leeward islands": "st. maarten", "windward islands": "saint lucia",
+    "half moon cay": "nassau", "hawaiian islands": "honolulu",
 }
 
 

@@ -9,7 +9,7 @@ confidently wrong trip cost, which is worse than a missing row.
 
 import re
 
-from . import places
+from . import cruise, places
 from .models import Deal, fingerprint
 
 # --------------------------------------------------------------------------
@@ -62,6 +62,9 @@ _NOT_THE_PRICE = re.compile(
 _PRICE_IS_A_PERK = re.compile(
     r"^\+?\s*(?:in\s+|of\s+)?(?:extras?|perks?|credits?|vouchers?|savings?|"
     r"value|onboard|resort\s+credit|food|drinks?|dining|spa)\b|"
+    # "an $800 excursion credit" is a perk, and was a Perth-Auckland cruise's
+    # $800 fare (2026-11-08).
+    r"^\s*(?:excursion|shore|dining|flight|air|onboard|spending|beverage)\s+credits?\b|"
     # "$100 off -- Amelia Island rentals" is a discount, and was ranked as a
     # $100-a-night stay. Not "off-peak", which is a price.
     r"^\s*off\b(?!-)", re.I)
@@ -229,6 +232,8 @@ _NEWS = re.compile(
 
 
 _KW_STAYS = re.compile(r"\bstays?\b", re.I)
+_KW_STRONG_FLIGHT = re.compile(r"\bflights?\b|\bairfare\b|\bround\s?trip\b|"
+                               r"\bnon-?stop\b|\bone[\s-]way\b|\bfares?\b", re.I)
 _KW_TRIP = re.compile(r"flights?|\bair\b|\btrip\b|vacation|\btour|\bfrom\b|cruise|"
                       r"package|all[\s-]inclusive", re.I)
 _KW_TICKET = re.compile(r"\btickets?\b|\blift\b|\bpasses\b|\badmission\b", re.I)
@@ -279,7 +284,12 @@ def classify(title, summary, url, source_kind="mixed", trust_url=True):
         # Resort lift tickets" was ranked as a $107 hotel.
         if _KW_TICKET.search(title or ""):
             return "local"
-        return _classify_text(title) or "local"
+        kind = _classify_text(title)
+        # "The Rockettes return to Radio City" was ranked as a $50 flight to
+        # New York: "return" is a flight word only beside a fare.
+        if kind == "flight" and not _KW_STRONG_FLIGHT.search(title or ""):
+            return "local"
+        return kind or "local"
 
     if trust_url and from_url:
         # Travelzoo files resort stays under /vacations/ too. "Winter Park Resort
@@ -322,6 +332,13 @@ def looks_like_an_offer(title):
 
 def looks_like_news(title, summary=""):
     return bool(_NEWS.search("%s %s" % (title, summary)))
+
+
+def is_question(title):
+    """A headline that asks is a discussion, not an offer: "YYZ/ORD/DTW ->
+    Shanghai, 2x business: is EgyptAir really the best option?" ranked as a
+    $129 flight, the taxes on a points booking (2026-11-08)."""
+    return (title or "").rstrip().endswith("?")
 
 
 # --------------------------------------------------------------------------
@@ -404,6 +421,7 @@ def extract_route_detailed(title, kind="flight"):
                 return origin, dest, True
 
     # 4. "... from A" with the destination stated elsewhere. Also a departure.
+    departed = None
     m = _FROM_ONLY.search(text)
     if m:
         origin = _first_place(m.group(1))
@@ -411,15 +429,49 @@ def extract_route_detailed(title, kind="flight"):
             dest = _first_place(text, exclude=origin)
             if dest:
                 return origin, dest, True
+            # For a hotel or a cruise the city after "from" is the place
+            # itself ("getaways from Detroit", "cruise from San Diego").
+            if kind in ("flight", "package"):
+                departed = origin
 
     # 5. Fall back to mention order, which is right for hotels and cruises and
-    #    usually right for flights. Never a reliable departure signal.
-    found = [k for k, _ in places.find_all(text)]
+    #    usually right for flights. Never a reliable departure signal. A city
+    #    named only as the departure is not the destination: "From LA: 5 nights
+    #    on a private Tahitian island" was ranked as a stay in Los Angeles.
+    found = [k for k, _ in places.find_all(text) if k != departed]
     if not found:
-        return None, None, False
+        return (departed, None, True) if departed else (None, None, False)
     if kind == "flight" and len(found) >= 2:
         return found[0], found[1], True
     return None, found[0], False
+
+
+# 5. Fly4Free sells fares "from many European cities": usable only from
+# Europe, they ranked as if they left from Huntsville, with no hop charged.
+_FROM_EUROPE = re.compile(r"\bfrom\s+(?:many|multiple|several|various|selected|"
+                          r"major|most|\d+)\s+European\s+(?:cities|airports|countries)",
+                          re.I)
+EUROPE_GATEWAY = "london"
+# 10. "Azores weeklong trip w/car & Boston flights" leaves from Boston.
+_CITY_FLIGHTS = re.compile(r"(?:w/|with|incl\.?|&|\+|and)\s*(?:[a-z]+\s+){0,2}?"
+                           r"([A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z.]+)?)\s+(?:flights|airfare)\b")
+# "...and flights from Los Angeles are included", in a package's summary.
+_FLIGHTS_FROM = re.compile(r"\b(?i:flights?\s+from)\s+([A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z.]+)?)")
+
+
+def _stated_departure(title, summary, kind, destination, origin, departure):
+    """(origin, departure) when the copy names where the trip leaves from in a
+    way the route reader does not: a European-cities fare, or a package's
+    "w/ Boston flights"."""
+    if kind == "flight" and _FROM_EUROPE.search("%s %s" % (title, summary)):
+        return EUROPE_GATEWAY, True
+    if kind == "package":
+        for m in (_CITY_FLIGHTS.search(title or ""), _FLIGHTS_FROM.search(title or ""),
+                  _FLIGHTS_FROM.search(summary or "")):
+            key = _first_place(m.group(1)) if m else None
+            if key and key != destination:
+                return key, True
+    return origin, departure
 
 
 def extract_route(title, kind="flight"):
@@ -499,6 +551,8 @@ def build_detailed(entry):
     news_text = summary if basis_text != title else ""
     if looks_like_news(title, news_text) and kind != "flight":
         return None, REJECT_NEWS
+    if is_question(title):
+        return None, REJECT_NEWS
 
     if kind == "cruise" and price < CRUISE_MIN_PRICE:
         return None, REJECT_NOT_A_SAILING
@@ -515,12 +569,24 @@ def build_detailed(entry):
         # sailing"), and a wrong length moves every per-night figure.
         elif nights is None:
             nights = extract_nights(summary)
-    origin, destination, departure = extract_route_detailed(title, kind)
+    route_title = cruise.without_line_names(title)
+    route_summary = cruise.without_line_names(summary)
+    origin, destination, departure = extract_route_detailed(route_title, kind)
     if destination is None:
         origin, destination, departure = extract_route_detailed(
-            "%s %s" % (title, summary), kind)
+            "%s %s" % (route_title, route_summary), kind)
     if destination is None:
         return None, REJECT_NO_DESTINATION
+    # A package's summary walks the itinerary: "From Nice, Antibes, Cannes..."
+    # and "from Edinburgh to Glasgow" are stops, not where you fly from, and
+    # read as departures they charged a hop to Nice on a trip with flights
+    # included. Only "flights from X" in a summary names a departure.
+    if kind == "package" and departure and origin and \
+            origin not in {k for k, _ in places.find_all(route_title)}:
+        origin, departure = None, False
+    if origin is None:
+        origin, departure = _stated_departure(title, summary, kind, destination,
+                                              origin, departure)
 
     deal = Deal(
         source=entry.get("source", "?"),

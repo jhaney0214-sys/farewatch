@@ -52,6 +52,9 @@ def _build_matchers(data):
 
 
 def normalise(text):
+    # "LA" is Los Angeles only in capitals: as an alias, "la" put a Costa Rica
+    # tour ("Rincon de la Vieja") in Los Angeles (2026-11-08).
+    text = re.sub(r"\bL\.?A\.?(?![A-Za-z])", "los angeles", text)
     text = text.lower()
     text = text.replace("&", " and ")
     text = re.sub(r"[‐-―−]", "-", text)   # dashes to ascii

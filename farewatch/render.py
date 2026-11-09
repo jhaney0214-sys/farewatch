@@ -279,8 +279,14 @@ def _cruise_detail(deal, trip, home_currency):
         rows.append("drive to %s and park %s (%.0f h there and back)" % (
             port["port_name"], money(trip.get("port_cost_home")), port.get("drive_hours", 0)))
     elif port.get("how") == "fly":
-        bits = "fly to %s, hotel the night before, transfers %s" % (
-            port["port_name"], money(trip.get("port_cost_home")))
+        # Say whether the airfare is what passengers paid (DOT) or a model:
+        # HSV-Fort Lauderdale is not in DOT's tables yet, and its $1,003 for
+        # two read as measured (2026-11-08).
+        bits = "fly to %s (%s), hotel the night before, transfers %s" % (
+            port["port_name"],
+            "DOT average paid" if port.get("source") == "measured" or port.get("via")
+            else "airfare est.",
+            money(trip.get("port_cost_home")))
         if port.get("flight_credit_usd"):
             bits += " after the flight credit"
         rows.append(bits)

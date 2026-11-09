@@ -138,12 +138,19 @@ _CABIN_CHOICE = re.compile(r"upgrade|\binside\b|interior|or\s+(?:a\s+)?balcony",
 
 _FEES_IN = re.compile(r"(?:incl\.?|including|includes|with)\s+(?:all\s+)?"
                       r"(?:taxes|taxes\s+(?:&|and)\s+fees|port\s+fees)", re.I)
+# "Wi-fi, tips and choice of drinks or an $800 excursion credit are included"
+# names its inclusions in one list ending "are included": the 25-character
+# window missed both tips and drinks there and charged $612 of gratuities on
+# a sailing that had them (2026-11-08).
+_LIST_INCLUDED = r"[^.]{0,90}\b(?:are|is)\s+(?:all\s+)?included\b"
 _TIPS_IN = re.compile(r"gratuities\s+(?:incl|included)|(?:incl\.?|including|"
-                      r"includes|with|free|prepaid)\s+(?:\w+\s+){0,2}gratuities|"
-                      r"\btips\b[^.]{0,25}\b(?:included|covered)\b", re.I)
+                     r"includes|with|free|prepaid)\s+(?:\w+\s+){0,2}gratuities|"
+                     r"\btips\b[^.]{0,25}\b(?:included|covered)\b|"
+                     r"\b(?:tips|gratuities)\b" + _LIST_INCLUDED, re.I)
 _DRINKS_IN = re.compile(r"(?:incl\.?|including|includes|with|free|plus|&)\s+"
                         r"(?:\w+\s+){0,2}drinks|\bdrinks?\b[^.]{0,30}\b(?:included|covered)\b|"
-                        r"open\s+bar|beverage\s+package", re.I)
+                        r"open\s+bar|beverage\s+package|"
+                        r"\bdrinks?\b" + _LIST_INCLUDED, re.I)
 _FLIGHTS_IN = re.compile(r"w/\s*(?:air|flights?)|with\s+(?:air|flights?)|"
                          r"(?:&|and)\s+(?:air|flights?)\b|flights?\s*(?:&|and)\s*"
                          r"(?:river\s+)?cruise|"
@@ -260,13 +267,26 @@ _BOARD_AT_HEADLINE = {"river", "mediterranean", "northern_europe", "asia_pacific
 _INLAND = {"madrid"}
 
 
+# Line names that contain a place or a region. "Holland America" read as
+# Holland put four Caribbean sailings in Amsterdam, and "Royal Caribbean" is
+# no evidence of where a ship sails (2026-11-08).
+LINE_PLACE_NAMES = re.compile(
+    r"\bholland\s+america(?:\s+line)?\b|\broyal\s+caribbean(?:\s+international)?\b|"
+    r"\bnorwegian\s+cruise\s+line\b|\bcosta\s+cruises\b|\bcaribbean\s+princess\b|"
+    r"\bamerican\s+cruise\s+lines\b", re.I)
+
+
+def without_line_names(text):
+    return LINE_PLACE_NAMES.sub(" ", text or "")
+
+
 def _text(deal):
     return "%s %s" % (deal.title or "", deal.summary or "")
 
 
 def region(deal):
     """(key, label, info) for the sailing, from its title first, then summary."""
-    for text in (deal.title or "", _text(deal)):
+    for text in (without_line_names(deal.title), without_line_names(_text(deal))):
         for key, pattern, label, info in _REGION_RE:
             if pattern.search(text):
                 return key, label, info
@@ -476,6 +496,13 @@ def candidate_ports(deal):
         ports, stated = [], False
         for group in region(deal)[2]["ports"]:
             ports.extend(PORT_GROUPS.get(group, [group]))
+    # "Perth to Auckland 17-night cruise" boards in Perth: it was priced as a
+    # flight to Auckland, the far end (five sailings, 2026-11-08). The flight
+    # home from the other end is taken to cost about the same.
+    if not named and deal.origin and deal.origin != deal.destination \
+            and deal.origin not in _INLAND \
+            and (places.city(deal.origin) or {}).get("iata"):
+        return [deal.origin], False
     # Sailings abroad board near the place the headline names, and a river ship
     # or far-off sailing has no usual US port at all.
     key = region(deal)[0]
