@@ -435,6 +435,7 @@ Hurghada|EG|1.00|HRG|27.26|33.81
 Sharm El Sheikh|EG|1.00|SSH|27.92|34.33
 Tunis|TN|1.00|TUN|36.81|10.18
 Cape Town|ZA|1.15|CPT|-33.92|18.42
+Antananarivo|MG|1.00|TNR|-18.88|47.51
 Johannesburg|ZA|1.05|JNB|-26.20|28.05
 Durban|ZA|0.95|DUR|-29.86|31.02
 Nairobi|KE|1.10|NBO|-1.29|36.82
@@ -644,6 +645,31 @@ ALIASES = {
     "majorca": "palma", "menorca": "palma",
     "nova scotia": "halifax", "quebec": "montreal", "quebec city": "montreal",
     "canada": "toronto", "mexico": "mexico city", "yucatan": "merida",
+    # 2026-11-08: places Travelzoo named that were dropped as "destination not
+    # recognised" (17 offers that day), each to the nearest city already here.
+    "machu picchu": "cusco", "inca trail": "cusco", "sacred valley": "cusco",
+    "rainbow mountain": "cusco", "lake titicaca": "cusco", "colca canyon": "lima",
+    "breckenridge": "denver", "vail": "denver", "aspen": "denver",
+    "st. pete beach": "tampa", "st pete beach": "tampa", "st. pete": "tampa",
+    "costa mujeres": "cancun", "isla mujeres": "cancun",
+    "mexican riviera": "puerto vallarta",
+    "great bear rainforest": "vancouver", "canadian rockies": "calgary",
+    "banff": "calgary", "jasper": "calgary",
+    "arizona": "phoenix", "sedona": "phoenix", "grand canyon": "phoenix",
+    "nevada": "las vegas",
+    "oahu": "honolulu", "waikiki": "honolulu", "kauai": "honolulu",
+    "islamorada": "key west", "key largo": "key west",
+    "kruger": "johannesburg", "madagascar": "antananarivo",
+    # Regions that fell through to their country's capital: hotels in Lake
+    # Garda, Puglia and Sardinia were priced and tracked as Rome (67 of the 148
+    # "Rome" deals never named Rome, 2026-11-08).
+    "lake garda": "milan", "garda lake": "milan", "lake como": "milan",
+    "northern italy": "milan", "cinque terre": "milan",
+    "amalfi": "naples", "amalfi coast": "naples", "sorrento": "naples",
+    "southern italy": "naples", "puglia": "naples", "capri": "naples",
+    "sardinia": "naples",
+    "ha long": "hanoi", "halong": "hanoi", "ha long bay": "hanoi",
+    "cotswolds": "london",
 }
 
 
@@ -671,9 +697,8 @@ def parse_table(raw, fields):
     return rows
 
 
-def main():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
+def build():
+    """The whole of destinations.json, as a dict."""
     countries = {}
     for r in parse_table(COUNTRIES, [
         "code", "name", "currency", "meal_cheap", "meal_mid_two", "beer",
@@ -737,7 +762,7 @@ def main():
         if alias in cities:
             raise ValueError("alias %r collides with a real city" % alias)
 
-    out = {
+    return {
         "version": "2026.08",
         "note": ("Approximate USD costs, hand-authored for relative ranking, not "
                  "for budgeting to the dollar. Edit tools/build_data.py and rerun."),
@@ -746,6 +771,12 @@ def main():
         "iata": iata,
         "aliases": ALIASES,
     }
+
+
+def main():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out = build()
+    countries, cities, iata = out["countries"], out["cities"], out["iata"]
     path = os.path.join(root, "data", "destinations.json")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, sort_keys=True, ensure_ascii=False)

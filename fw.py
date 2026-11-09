@@ -285,9 +285,35 @@ def cmd_watch(args):
             print("\n[%d] %s" % (entry["id"], entry["name"]))
             print("    %s" % history)
             print("    %s" % watch.verdict(entry, sale)["text"])
+        found = _feed_matches_from_cache(state) if state["feeds"] else {}
         for feed in state["feeds"]:
             print("\nfeed [%d] %s: %s" % (feed["id"], feed["name"], watch.describe_feed(feed)))
+            # What fits today, from the cached feeds: the list showed only the
+            # watch's terms, so seeing a match meant opening the report.
+            hits = found.get(feed["id"]) if found is not None else None
+            if hits is None:
+                print("    (no cached feeds to check; run fw.py run first)")
+            elif not hits:
+                print("    nothing in the cached feeds fits yet")
+            for d in (hits or [])[:8]:
+                print("    %s" % _plain(d.title)[:80])
+                print("        %s" % "; ".join(watch.match_facts(d) + [
+                    "all-in %s" % score._money((d.trip or {}).get("total_home"), "USD")]))
     return 0
+
+
+def _feed_matches_from_cache(state):
+    """{feed id: [deals]} from the cached feeds, recording nothing; None when
+    there is no cache to read."""
+    args = argparse.Namespace(profile=None, sources=None, offline=True,
+                              refresh=False, limit=0, min_score=0.0)
+    try:
+        _profile, _rates, ranked, meta = collect(args, lambda m: None, sync=False)
+    except Exception:                     # noqa: BLE001 - a listing must not fail on it
+        return None
+    if not meta.get("fetched"):
+        return None
+    return watch.feed_matches(state, ranked)
 
 
 def cmd_top(args):
@@ -296,21 +322,36 @@ def cmd_top(args):
     home = (profile.get("home_currency") or "USD").upper()
 
     print()
-    print("%-3s %-5s %-8s %-30s %10s %11s  %s"
-          % ("#", "score", "kind", "route", "deal", "all-in", "why"))
-    print("-" * 108)
+    print("%-3s %-5s %-8s %-36s %10s %11s"
+          % ("#", "score", "kind", "route", "deal", "all-in"))
+    print("-" * 78)
     for i, deal in enumerate(ranked, 1):
         route = places.label(deal.destination)
         if deal.origin:
             route = "%s > %s" % (places.city(deal.origin)["name"], route)
         trip = deal.trip or {}
-        print("%-3d %-5.1f %-8s %-30s %10s %11s  %s" % (
-            i, deal.score, deal.kind, route[:30],
+        print("%-3d %-5.1f %-8s %-36s %10s %11s" % (
+            i, deal.score, deal.kind, route[:36],
             score._money(trip.get("deal_home"), home),
-            score._money(trip.get("total_home"), home),
-            "; ".join(deal.reasons[:2])[:40]))
+            score._money(trip.get("total_home"), home)))
+        # Every reason, whole, on its own line: cut to 40 characters on the
+        # row they stopped mid-word ("cheaper than 5 of the 7 tracked in Rome;").
+        if deal.reasons:
+            print("      %s" % _plain("; ".join(deal.reasons)))
     print()
     return 0
+
+
+_PLAIN = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+          "\u2013": "-", "\u2014": " -- ", "\u00a0": " "}
+
+
+def _plain(text):
+    """Text a Windows console page can print: typographic punctuation made
+    plain rather than turned into "?" ("You?ve", "& up?These")."""
+    for k, v in _PLAIN.items():
+        text = text.replace(k, v)
+    return text.encode("cp1252", "ignore").decode("cp1252")
 
 
 def cmd_rejects(args):
@@ -338,9 +379,10 @@ def cmd_rejects(args):
         by_source[key] = by_source.get(key, 0) + 1
 
     total = meta.get("fetched", 0)
+    distinct = len({r["title"] for r in rejects})
     print()
-    print("%d of %d entries rejected (%.0f%%)"
-          % (len(rejects), total, 100.0 * len(rejects) / max(1, total)))
+    print("%d of %d entries rejected (%.0f%%), %d distinct headlines"
+          % (len(rejects), total, 100.0 * len(rejects) / max(1, total), distinct))
     print()
 
     for reason, items in sorted(by_reason.items(), key=lambda kv: -len(kv[1])):
@@ -351,9 +393,13 @@ def cmd_rejects(args):
         print("   by source: %s" % ", ".join(
             "%s %d" % (k, v) for k, v in sorted(per_source.items(),
                                                 key=lambda kv: -kv[1])))
-        for it in items[:args.samples]:
-            title = it["title"][:88].encode("ascii", "replace").decode("ascii")
-            print("   . %s" % title)
+        # A feed that lists a deal twice showed it twice here.
+        shown = []
+        for it in items:
+            if it["title"] not in shown:
+                shown.append(it["title"])
+        for title in shown[:args.samples]:
+            print("   . %s" % _plain(title)[:88])
         print()
     return 0
 

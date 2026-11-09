@@ -237,6 +237,23 @@ def feed_matches(state, ranked):
     return {f["id"]: [d for d in ranked if matches(f, d)] for f in state["feeds"]}
 
 
+def match_facts(deal):
+    """What sets one matching sailing apart from another, as short phrases:
+    its length and how the party gets to the ship. Two "7-night Caribbean"
+    matches at $3,785 and $5,138 differ mostly there (2026-11-08)."""
+    trip = deal.trip or {}
+    out = []
+    nights = trip.get("nights") or deal.nights
+    if nights:
+        out.append("%d nights" % nights)
+    port = trip.get("cruise_port") or {}
+    if port.get("how") == "included":
+        out.append("flights included")
+    elif port.get("port_name"):
+        out.append("from %s (%s)" % (port["port_name"], port.get("how", "")))
+    return out
+
+
 def new_matches(state, found):
     """Matches not alerted before, as [(feed, deal)], and marks them alerted."""
     out = []

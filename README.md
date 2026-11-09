@@ -90,7 +90,8 @@ to the example and says so.
 | `travelers` | party size. Changes both the total and how a per-person price is read. |
 | `wishlist` | cities or countries, matched loosely. |
 | `preferred_months` | deals naming a month or season outside these get demoted. |
-| `max_trip_budget` | all-in, whole party, in `home_currency`. |
+| `max_trip_budget` | all-in, whole party, in `home_currency`. Over it, a deal stays in the report, marked, but raises no alert. |
+| `hard_price_ceiling` | the deal's own price for the whole party, in USD; anything over it is dropped. `null` for none. |
 | `unreachable_origins` | `position` prices the hop to the deal's origin and ranks the honest total; `hide` drops those deals; `show` lists them unpriced. |
 | `positioning` | Your base airport and the cities it reaches nonstop. See below. |
 | `weights` | the eight scoring components. Retune freely. |
@@ -272,7 +273,7 @@ config/profile.json    who you are and what you want      <- copy and edit this 
 config/sources.json    the feeds, and why the dead ones are off
 data/destinations.json generated cost/currency data
 farewatch/             the package
-tests/                 363 tests, fixtures are real captured feeds
+tests/                 377 tests, fixtures are real captured feeds
 tools/build_data.py    regenerates destinations.json
 tools/build_positioning.py  measures what hops from your base cost (DOT fares; output gitignored)
 tools/build_routes.py  what passengers paid on every big US city pair (DOT; tracked)

@@ -4,7 +4,7 @@
     {
       "id": "test_count",
       "claim": "Tests in the suite",
-      "value": "363 tests",
+      "value": "377 tests",
       "format": "%d tests",
       "derive": {
         "files": [

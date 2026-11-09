@@ -524,10 +524,15 @@ def excluded(deal, profile):
             return "not reachable from your airports"
     if positioning.too_far(deal, profile):
         return "positioning flight costs more than your ceiling"
-    max_price = profile.get("hard_price_ceiling")
-    if max_price and deal.price_usd and deal.price_usd > max_price:
-        return "above your hard price ceiling"
+    # `hard_price_ceiling` is applied in rank(), after scoring prices the deal.
     return None
+
+
+def above_ceiling(deal, profile):
+    """True when the deal's own price is over `hard_price_ceiling` (USD).
+    Needs `price_usd`, which scoring sets."""
+    ceiling = profile.get("hard_price_ceiling")
+    return bool(ceiling and deal.price_usd and deal.price_usd > ceiling)
 
 
 def rank(deals, profile, rates, history=None):
@@ -544,6 +549,11 @@ def rank(deals, profile, rates, history=None):
         # and silently never fired, which let $873-per-person repositioning to
         # Prague rank as though it were free.
         if positioning.too_far(deal, profile):
+            continue
+        # The same trap again: `hard_price_ceiling` was checked in excluded(),
+        # before scoring set `price_usd`, so it never removed a deal (379 of
+        # 402 over a $500 ceiling stayed in, 2026-11-08).
+        if above_ceiling(deal, profile):
             continue
         # Only now does the deal have a USD price, which is what makes the same
         # fare on four different blogs collapse to one row. Fingerprinting at

@@ -414,8 +414,10 @@ def watch_html(state, found, profile, rates, fare_curve):
         hits = found.get(feed["id"], [])
         rows = "".join(
             '<li><a href="%s" target="_blank" rel="noopener">%s</a> '
-            '<span class="muted">all-in %s</span></li>'
-            % (_esc(d.url), _esc(d.title), _money((d.trip or {}).get("total_home"), home))
+            '<span class="muted">%s</span></li>'
+            % (_esc(d.url), _esc(d.title), _esc(" \u00b7 ".join(
+                watch.match_facts(d) + ["all-in %s" % _money(
+                    (d.trip or {}).get("total_home"), home)])))
             for d in hits[:8])
         parts.append('<div class="deal watchrow"><div><p class="title">%s '
                      '<span class="muted">%s</span></p>%s</div></div>'

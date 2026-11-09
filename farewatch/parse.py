@@ -218,7 +218,12 @@ _KW_FLIGHT = re.compile(r"\bflight\b|\bflights\b|\bfare\b|\bairfare\b|\bround\s?
 _NEWS = re.compile(
     r"\bexplains?\b|\bconfirms?\b|\breveal(s|ed)?\b|\bannounce(s|d)?\b|"
     r"\bsneak\s+peek\b|\bwhat\s+we\s+know\b|\brumors?\b|\bcalls?\s+for\b|"
-    r"\breview\b|\bguide\b|\bhow\s+to\b|\bwhy\s+\w+\b|\bnames?\s+new\b|"
+    # "guide" alone was here, and threw out every tour whose own headline
+    # sold one ("Tour Portugal incl. guide", "Explore Scotland with a guide":
+    # 7 of 8 news rejects, 2026-11-08). An article says "guide to" or "guide:".
+    r"\breview\b|\bguides?\s+(?:to|for)\b|\bguide\s*:|"
+    r"\b(?:travel|ultimate|complete|insider'?s?|beginner'?s?)\s+guide\b|"
+    r"\bhow\s+to\b|\bwhy\s+\w+\b|\bnames?\s+new\b|"
     r"\bcaptain\b|\bcrew\b|\bpassenger\s+(dies|dead|rescued|arrested)\b|"
     r"\bdry\s?dock\b|\bchristen\w*\b|\bkeel\b|\bfloat\s?out\b", re.I)
 

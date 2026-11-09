@@ -14,7 +14,10 @@
     "wishlist: city or country names. Matched loosely.",
     "preferred_months: deals whose headline names a month or season outside",
     "  these get demoted; deals that name no dates are treated as neutral.",
-    "max_trip_budget: all-in for the whole party, in home_currency.",
+    "max_trip_budget: all-in for the whole party, in home_currency. Over it,",
+    "  a deal stays in the report, marked, but raises no alert.",
+    "hard_price_ceiling: the deal's own price for the whole party, in USD;",
+    "  anything over it is dropped. null for none.",
     "require_reachable_origin: true hides every flight not leaving from your",
     "  airports. Leave false at first - you want to see what the feeds carry."
   ],

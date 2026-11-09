@@ -95,7 +95,11 @@ def snapshot(deals):
             continue
         price = comparable_price(deal)
         key = route_key(deal)
+        # `affordable` is 0 only when the all-in total is over the budget.
+        over = (deal.parts or {}).get("affordable") == 0 and \
+            (deal.trip or {}).get("total_home") is not None
         here = {"price": price, "score": round(float(deal.score or 0), 1),
+                "over_budget": bool(over),
                 "title": deal.title, "url": deal.url, "kind": deal.kind,
                 "origin": deal.origin, "destination": deal.destination,
                 "total": (deal.trip or {}).get("total_home")}
@@ -153,6 +157,11 @@ def detect(previous, current, cfg):
 
     alerts = []
     for key, now in current.items():
+        # A deal over the budget can still score at alert grade on value and
+        # wishlist (a $12,698 Vietnam river cruise scored 69 against a $6,000
+        # budget, 2026-11-08). It stays in the report, marked; it is not news.
+        if now.get("over_budget"):
+            continue
         before = previous.get(key)
         if before is None:
             if now["score"] >= new_min:
