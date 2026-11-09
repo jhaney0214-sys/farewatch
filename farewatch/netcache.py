@@ -47,7 +47,9 @@ patching both independently.
 
 import hashlib
 import json
+import os
 import pathlib
+import threading
 import time
 import urllib.request
 
@@ -114,7 +116,9 @@ class Cache:
         data_path, meta_path = self._paths(source, url)
         if data_path.exists() and not refresh:
             if max_age is None or self._age(meta_path) <= max_age:
-                return data_path.read_bytes()
+                cached = self._read(data_path)
+                if cached is not None:
+                    return cached
 
         if self.offline:
             raise SourceError(
@@ -148,17 +152,53 @@ class Cache:
                 "%s returned non-JSON (%d bytes): %s"
                 % (source, len(raw), url[:120])) from exc
 
+    # Several processes can share one cache: five demand scouts started
+    # voices.py at once on 2026-11-08 and crashed it. On Windows a file that
+    # another process has open cannot be replaced, deleted or sometimes read
+    # (PermissionError), so each step retries briefly and then gives way: the
+    # other process holds the same URL's bytes, and the caller already has
+    # them in hand. A locked file never fails a fetch; any other write error
+    # still raises, leaving the old entry whole.
+    RETRIES = 8
+
+    def _read(self, data_path):
+        """The entry's bytes, or None if it vanished or stayed locked."""
+        for i in range(self.RETRIES):
+            try:
+                return data_path.read_bytes()
+            except FileNotFoundError:
+                return None
+            except PermissionError:
+                time.sleep(0.01 * (i + 1))
+        return None
+
+    def _put(self, tmp, final, raw):
+        """Write `raw` to a temporary file of this process's own and move it
+        into place; give way if another process holds `final`."""
+        try:
+            tmp.write_bytes(raw)
+            for i in range(self.RETRIES):
+                try:
+                    tmp.replace(final)            # never a half-written entry
+                    return True
+                except PermissionError:
+                    time.sleep(0.01 * (i + 1))
+            return False
+        finally:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
     def _write(self, data_path, meta_path, raw, url, source):
         data_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = data_path.with_suffix(".tmp")
-        tmp.write_bytes(raw)
-        tmp.replace(data_path)                    # never a half-written entry
-
+        own = ".%d.%d.tmp" % (os.getpid(), threading.get_ident())
+        if not self._put(data_path.with_suffix(own), data_path, raw):
+            return
         meta = {"url": url, "source": source, "fetched_at": time.time(),
                 "bytes": len(raw)}
-        tmp_meta = meta_path.with_suffix(".tmp")
-        tmp_meta.write_text(json.dumps(meta), encoding="utf-8")
-        tmp_meta.replace(meta_path)
+        self._put(meta_path.with_suffix(own),
+                  meta_path, json.dumps(meta).encode("utf-8"))
 
     def _age(self, meta_path):
         """Seconds since fetched, or infinity if there is no metadata to
@@ -192,7 +232,10 @@ class Cache:
         for meta_path in list(self.dir.rglob("*.meta.json")):
             if self._age(meta_path) > seconds:
                 data_path = meta_path.parent / (meta_path.name[:-len(".meta.json")] + ".bin")
-                data_path.unlink(missing_ok=True)
-                meta_path.unlink(missing_ok=True)
+                try:
+                    data_path.unlink(missing_ok=True)
+                    meta_path.unlink(missing_ok=True)
+                except OSError:
+                    continue      # another process has it open; next purge gets it
                 removed += 1
         return removed
