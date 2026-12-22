@@ -100,7 +100,8 @@ def build(rows):
 
 
 def save(table, path=OUT):
-    with open(path, "w", encoding="utf-8") as fh:
+    # LF on every system: this file is tracked, and CRLF read as a change.
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(table, fh, indent=0)
         fh.write("\n")
 

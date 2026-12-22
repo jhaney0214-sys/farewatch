@@ -69,6 +69,14 @@ class TestVerdict(unittest.TestCase):
         _s, entry = priced(("2026-11-02", 880))
         self.assertEqual(watch.verdict(entry, SALE, today=date(2026, 11, 27))["state"], "waiting")
 
+    def test_after_the_sale_it_says_so(self):
+        """It said "is on (until Dec 01)" for as long as the page was built."""
+        _s, entry = priced(("2026-11-02", 880))
+        self.assertEqual(watch.verdict(entry, SALE, today=date(2026, 12, 1))["state"], "waiting")
+        said = watch.verdict(entry, SALE, today=date(2026, 12, 2))
+        self.assertEqual(said["state"], "over")
+        self.assertNotIn("is on", said["text"])
+
     def test_a_real_sale_beats_the_pre_sale_low(self):
         _s, entry = priced(("2026-11-02", 900), ("2026-11-15", 880), ("2026-11-27", 800))
         said = watch.verdict(entry, SALE)
@@ -148,6 +156,16 @@ class TestReport(unittest.TestCase):
         html = render.watch_html(state, {}, PROFILE, rates(), score.expected_flight_usd)
         self.assertIn("A real sale", html)
         self.assertIn("all-in for 2", html)
+
+    def test_the_heading_stops_naming_a_sale_that_ended(self):
+        state, _entry = priced(("2026-11-15", 880))
+        page = lambda: render.watch_html(state, {}, PROFILE, rates(),  # noqa: E731
+                                         score.expected_flight_usd)
+        state["sale"] = {"name": "Old Sale", "start": "2020-11-26", "end": "2020-12-01"}
+        self.assertNotIn("Watching for", page())
+        self.assertIn("Old Sale ended", page())
+        state["sale"]["end"] = "2999-12-01"
+        self.assertIn("Watching for Old Sale", page())
 
     def test_nothing_watched_adds_nothing(self):
         state = watch.load(os.path.join(tempfile.mkdtemp(), "none.json"))

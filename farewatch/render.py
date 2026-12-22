@@ -391,9 +391,14 @@ def watch_html(state, found, profile, rates, fare_curve):
         return ""
     home = (profile.get("home_currency") or "USD").upper()
     sale = state["sale"]
-    parts = ['<section class="watch"><h2>Watching for %s <span class="muted">'
-             '%s to %s</span></h2>' % (_esc(sale["name"]), _esc(sale["start"]),
-                                       _esc(sale["end"]))]
+    if watch.sale_over(sale):
+        # The feed watches outlive the sale; the heading must not keep naming it.
+        heading = 'Cruise watch <span class="muted">%s ended %s</span>' % (
+            _esc(sale["name"]), _esc(sale["end"]))
+    else:
+        heading = 'Watching for %s <span class="muted">%s to %s</span>' % (
+            _esc(sale["name"]), _esc(sale["start"]), _esc(sale["end"]))
+    parts = ['<section class="watch"><h2>%s</h2>' % heading]
     for entry in state.get("sailings", []):
         said = watch.verdict(entry, sale)
         cls = _VERDICT_CLASS.get(said["state"], "")

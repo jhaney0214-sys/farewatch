@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -49,7 +50,9 @@ def at_ratio(origin, destination, ratio, cabin="economy"):
 
 def seed(conn, rows):
     """rows: (kind, origin, destination, unit_usd, cabin, nights, basis)."""
-    now = "2026-08-01T00:00:00+00:00"
+    # Relative to today: load() drops anything older than WINDOW_DAYS, so a fixed
+    # date passed until late November 2026 and then failed five tests.
+    now = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     for i, row in enumerate(rows):
         kind, origin, dest, unit, cabin, nights, basis = row
         conn.execute(

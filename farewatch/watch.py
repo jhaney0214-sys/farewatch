@@ -111,11 +111,17 @@ def drop_sailing(state, sailing_id):
     return len(state["sailings"]) < before
 
 
+def sale_over(sale, today=None):
+    """True once the sale window has passed."""
+    return (today or date.today()) > _day(sale["end"])
+
+
 def verdict(entry, sale, today=None):
     """What the price history says, as {"state", "text", ...}.
 
     states: "empty", "before" (the sale has not started), "waiting" (the sale
-    is on and no price has been recorded in it), "real", "same", "worse".
+    is on and no price has been recorded in it), "over" (it ended without
+    one), "real", "same", "worse".
     """
     today = today or date.today()
     start, end = _day(sale["start"]), _day(sale["end"])
@@ -137,6 +143,10 @@ def verdict(entry, sale, today=None):
                                                     low_day.strftime("%b %d"))
             text += ". %s starts %s: record its price then." % (name, start.strftime("%b %d"))
             return {"state": "before", "text": text, "low": low}
+        if today > end:
+            return {"state": "over",
+                    "text": "%s ended %s with no sale price recorded."
+                            % (name, end.strftime("%b %d")), "low": low}
         return {"state": "waiting",
                 "text": "%s is on (until %s) and no sale price is recorded yet."
                         % (name, end.strftime("%b %d")), "low": low}
